@@ -1,0 +1,88 @@
+openapi: 3.0.3
+info:
+  title: 個人用TODO Webアプリ API
+  description: |
+    本システムの利用者向け操作は、Supabase の Auth と REST（テーブルAPI）で行う。
+    REST のテーブル操作は Supabase が自動生成するため、本書では個別定義しない（許可範囲は基本設計書 6-3 の RLS ポリシーで定義）。
+    本書では、Supabase Edge Function として実装する独自エンドポイントのみを定義する。
+  version: 1.0.0
+
+servers:
+  - url: https://<project-ref>.supabase.co
+    description: 本番環境（Supabase プロジェクト）
+
+paths:
+  /functions/v1/notify-due-tasks:
+    post:
+      summary: 期限通知の送信
+      description: |
+        1時間以内に期限が来る未完了タスクについて、登録された端末へ Web Push を送信する。
+        利用者は呼び出さない。pg_cron が5分ごとに pg_net で呼び出す（基本設計書 BAT-01）。
+        対象条件: due_at が現在時刻より後かつ現在時刻の1時間後以前、completed_at / deleted_at / notified_at がいずれも NULL。
+        送信に1端末でも成功したタスクは notified_at を更新する。
+      security:
+        - sharedSecret: []
+      responses:
+        '200':
+          description: 処理完了（一部送信失敗があっても、処理自体が完了した場合はこの応答）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  schemas:
+    NotifyResult:
+      type: object
+      required:
+        - targeted
+        - notified
+        - failed
+      properties:
+        targeted:
+          type: integer
+          description: 通知対象となったタスク件数
+        notified:
+          type: integer
+          description: 1端末以上への送信に成功したタスク件数
+        failed:
+          type: integer
+          description: 送信に失敗したタスク件数（次回実行で再試行される）
+        removed_subscriptions:
+          type: integer
+          description: 無効と判定され削除された購読（端末）の件数
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          description: エラーコード
+        message:
+          type: string
+          description: エラーメッセージ
+
+  responses:
+    Unauthorized:
+      description: 秘密鍵ヘッダが無い、または一致しない
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalServerError:
+      description: サーバー内部エラー（DB 接続失敗など。全体を中断し、次回実行で再試行される）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  securitySchemes:
+    sharedSecret:
+      type: apiKey
+      in: header
+      name: x-notify-secret
+      description: pg_cron からの呼び出しのみ許可する共有秘密鍵。値は環境変数で管理し、リポジトリに含めない。

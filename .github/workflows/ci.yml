@@ -1,0 +1,64 @@
+name: CI
+
+# 基本設計 1-5: CI は GitHub Actions。lint・型検査・単体テスト・ビルドと、マイグレーションの検証を行う。
+# 秘密の値（Supabase の URL・キー・秘密鍵）は CI に渡さない。ビルドに必要なのは公開値のみで、テストはテスト用の値を使う。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: フロントエンド（lint・型検査・テスト・ビルド）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 依存関係のインストール
+        run: npm ci
+
+      - name: lint
+        run: npm run lint
+
+      - name: 書式の確認
+        run: npm run format:check
+
+      - name: 型検査
+        run: npm run typecheck
+
+      - name: 単体テスト（フロントエンドと Edge Function）
+        run: npm test
+
+      - name: ビルド
+        run: npm run build
+
+  database:
+    name: マイグレーションの検証（PGlite）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: 依存関係のインストール
+        run: npm ci
+
+      - name: 0001〜0003 の適用と RLS・列権限の検証
+        run: npm run verify:migrations
