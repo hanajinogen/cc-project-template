@@ -24,7 +24,7 @@ paths:
         - sharedSecret: []
       responses:
         '200':
-          description: 処理完了（一部送信失敗があっても、処理自体が完了した場合はこの応答）
+          description: 処理完了（一部送信失敗があっても、処理自体が完了した場合はこの応答）。通知ロックを取得できずスキップした場合も、この応答となり、targeted / notified / failed はいずれも 0 となる。
           content:
             application/json:
               schema:

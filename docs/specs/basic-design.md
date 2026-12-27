@@ -1,7 +1,7 @@
 # 基本設計書: 個人用TODO Webアプリ
 
-> ステータス: 改訂 v1.2（実装に合わせて更新。再承認待ち）
-> 改訂履歴: v1.1 詳細設計 v1.1 と整合（通知ロック・Vault）。v1.2 PWA を手書きの Service Worker に変更（vite-plugin-pwa 不採用）、テーブル権限の強化、実行環境（Node.js）の明記。 追補: Node.js 20.19 以上へ移行し、Vite 8・Vitest 4 などへ版を更新（脆弱性の解消）。
+> ステータス: 承認済み（改訂 v1.3。8章の未確定事項2件は未決のまま残す）
+> 改訂履歴: v1.1 詳細設計 v1.1 と整合（通知ロック・Vault）。v1.2 PWA を手書きの Service Worker に変更（vite-plugin-pwa 不採用）、テーブル権限の強化、実行環境（Node.js）の明記。 追補: Node.js 20.19 以上へ移行し、Vite 8・Vitest 4 などへ版を更新（脆弱性の解消）。v1.3 再レビューを反映（タイムゾーン、O-01 の既定値、購読の再登録、iOS の対応条件、通知の取りこぼし、メール確認の未確定事項）。
 > 入力: `docs/specs/requirements-definition.md`（確定）、`docs/ideas/idea-summary.md`
 > 関連: API詳細は `docs/specs/api/openapi.yaml`
 
@@ -115,6 +115,7 @@ graph TB
 
 - Supabase 無料プランは、一定期間アクセスがないプロジェクトが自動停止する場合がある。定期ジョブが停止を防ぐかは要確認。停止した場合は再開操作が必要。
 - 無料枠の上限（DB 容量、Edge Function 実行回数、帯域）は要件上十分と見込むが、運用中に確認する。
+- PWA の Push 通知（iOS）は、iOS 16.4 以上で、ホーム画面に追加したアプリからのみ受け取れる。ブラウザタブでの利用では通知を有効にできない前提とする。
 
 ---
 
@@ -178,7 +179,7 @@ flowchart LR
 | 追加ボタン | ボタン | タスクを登録 | — |
 | タスク一覧 | リスト | 未完了タスクを期限の早い順に表示（期限なしは末尾）。各行に完了チェック、タスク名、期限 | — |
 | 期限超過の表示 | 表示 | 期限を過ぎた未完了タスクは色を変える | — |
-| 完了済みを表示 | トグル（O-01） | 完了済みタスクの表示・非表示 | — |
+| 完了済みを表示 | トグル（O-01） | 完了済みタスクの表示・非表示。既定は非表示（未完了のみ表示） | — |
 | 設定ボタン / ゴミ箱ボタン | ボタン | SCR-04 / SCR-05 へ遷移 | — |
 
 **処理内容**
@@ -224,7 +225,7 @@ flowchart LR
 
 | アクション | トリガー | 処理内容 |
 | --- | --- | --- |
-| 通知の有効化 | スイッチ ON | ブラウザの通知許可を求め、Push 購読情報を `push_subscriptions` に保存。 |
+| 通知の有効化 | スイッチ ON | ブラウザの通知許可を求め、Push 購読情報を `push_subscriptions` に保存。同じ `endpoint` の行が既にある場合は、先に DELETE してから INSERT する（UPDATE 権限を付与しないため）。 |
 | 通知の無効化 | スイッチ OFF | 該当端末の購読情報を `push_subscriptions` から削除。 |
 | エクスポート | ボタン | 論理削除を含まない全タスクを JSON 化してダウンロード（F-10 参照）。 |
 | インポート | ファイル選択 | JSON を検証し、各タスクを新規 ID で追加。既存タスクは変更しない。不正な行は件数と理由を表示し、残りは取り込む。 |
@@ -440,7 +441,7 @@ erDiagram
 | id | uuid | PRIMARY KEY, NOT NULL, DEFAULT gen_random_uuid() | 主キー |
 | user_id | uuid | NOT NULL, FK → auth.users(id) ON DELETE CASCADE | 所有ユーザー |
 | title | varchar(200) | NOT NULL, CHECK (char_length(title) BETWEEN 1 AND 200) | タスク名 |
-| due_at | timestamptz | NULL 可 | 期限（日付のみの場合は当日の 23:59:59 とする） |
+| due_at | timestamptz | NULL 可 | 期限（日付のみの場合は、日本時間（JST）の当日 23:59:59 とする。時刻の基準は JST に固定する） |
 | completed_at | timestamptz | NULL 可 | 完了日時。NULL は未完了 |
 | deleted_at | timestamptz | NULL 可 | 論理削除日時。NULL は有効 |
 | notified_at | timestamptz | NULL 可 | 期限通知を送った日時 |
@@ -552,3 +553,5 @@ erDiagram
   - Supabase 無料プランの停止条件（アクセスがない場合）
   - pg_net の利用可否（各環境で詳細設計 4-5 の S-0 を実施）
   - iOS でのホーム画面追加後の Push 通知の動作（詳細設計 8-2 の実機確認）
+  - 【未確定】新規登録時のメール確認の要否。要とする場合は、登録後に確認メールの案内を表示する画面（SCR-01）の追加が必要。
+  - 【未確定】期限の1時間前から期限までの間に、一度も送信に成功しなかったタスクは通知されない（BAT-01 の抽出条件による）。この取りこぼしを許容するか。

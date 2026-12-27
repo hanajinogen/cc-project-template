@@ -1,13 +1,15 @@
 # 詳細設計書: 個人用TODO Webアプリ
 
-> ステータス: 改訂 v1.2（実装に合わせて更新。再承認待ち。実機確認 A-1〜A-3 は承認後に実施）
-> 改訂履歴: v1.1 §8 の未確定事項を解消（Vault・リース・URL の登録手順）。v1.2 PWA を手書きの Service Worker に変更（vite-plugin-pwa 不採用）、Edge Function のモジュール追加（requestAuth・notifyLock）、テーブル権限の強化、単体テストの配置を追記。
+> ステータス: 改訂 v1.3（基本設計書 v1.3（承認済み）に合わせて更新。再承認待ち。実機確認は 8-2 で承認後に実施）
+> 改訂履歴: v1.1 §8 の未確定事項を解消（Vault・リース・URL の登録手順）。v1.2 PWA を手書きの Service Worker に変更（vite-plugin-pwa 不採用）、Edge Function のモジュール追加（requestAuth・notifyLock）、テーブル権限の強化、単体テストの配置を追記。v1.3 基本設計 v1.3 に合わせて更新（購読の再登録、JST 固定、O-01 の既定値、iOS の対応条件、未確定事項の追加）。
 > 入力: `docs/specs/requirements-definition.md`（確定）、`docs/specs/basic-design.md`（承認済み）、`docs/specs/api/openapi.yaml`
 > 注: 本書の用語・画面ID（SCR-xx）・機能ID（F-xx / BAT-xx）は基本設計書に従う。
 
 ## 1. 処理シーケンス
 
 ### 1-1. 認証（SCR-01）
+
+> 注: 新規登録後にメール確認を要するかは未決（8-1 #6）。要する場合は、成功時の遷移を変更する。
 
 ```mermaid
 sequenceDiagram
@@ -136,7 +138,7 @@ sequenceDiagram
   Cron->>Net: net.http_post(関数URL, ヘッダ x-notify-secret)
   Net->>Fn: POST /functions/v1/notify-due-tasks
   Fn->>Fn: 秘密鍵を検証（不一致は 401）
-  Fn->>DB: ロック取得（notify_job_lock を UPDATE。取得できなければ 200 で skipped を返して終了）
+  Fn->>DB: ロック取得（notify_job_lock を UPDATE。取得できなければ処理せず、NotifyResult の件数がすべて 0 の 200 を返して終了）
   Fn->>DB: selectDueTasks(now, now+60分, limit 500)
   DB-->>Fn: Task[]
   loop 各タスク
@@ -215,7 +217,7 @@ sequenceDiagram
       Push->>SW: ready
       SW->>Browser: pushManager.subscribe(VAPID 公開鍵)
       Browser-->>Push: PushSubscription
-      Push->>DB: INSERT（endpoint は UNIQUE。既存なら ON CONFLICT で更新）
+      Push->>DB: 同じ endpoint の行があれば DELETE してから INSERT（UPDATE 権限を付与しないため）
       DB-->>Push: 成功
       Push-->>UI: 有効
     end
@@ -697,6 +699,7 @@ UPDATE public.notify_job_lock SET locked_until = 'epoch' WHERE id = 1;
 - 保存は常に UTC（`timestamptz`）。表示は日本時間（Asia/Tokyo）固定。
 - 期限が日付のみ入力された場合は、その日の 23:59:59 JST を `due_at` とする（期限当日は超過扱いにしない）。
 - 並び替え: `due_at` の昇順、NULL は末尾。同じ期限は `created_at` の昇順。
+- 完了済みの表示（O-01）は既定で非表示。切替は画面の状態として保持し、再読み込み時は既定に戻る（localStorage には保存しない）。
 
 ---
 
@@ -729,7 +732,7 @@ UPDATE public.notify_job_lock SET locked_until = 'epoch' WHERE id = 1;
 | TTL | 3600 秒。期限後に届いても意味がないため、期限切れ通知は作らない |
 | 応答の扱い | 201 / 202: 成功、404 / 410: 購読無効（削除）、429 / 5xx: 失敗（次回再試行） |
 | 通知クリック | `sw.js` の `notificationclick` で `/tasks/{taskId}` を開く（SCR-03） |
-| iOS | ホーム画面に追加した PWA からのみ購読できる。非対応時は E-PUSH-002 を表示 |
+| iOS | iOS 16.4 以上で、ホーム画面に追加した PWA からのみ購読できる（基本設計 1-6）。非対応時は E-PUSH-002 を表示 |
 
 ### 6-3. pg_net（定期ジョブからの HTTP 呼び出し）
 
@@ -765,6 +768,8 @@ UPDATE public.notify_job_lock SET locked_until = 'epoch' WHERE id = 1;
 | 2 | Edge Function URL の登録 | URL を Vault（`notify_function_url`）に格納し、cron 定義から参照する。マイグレーションに環境依存値を入れない。手順は 4-5 の S-0〜S-3。 | 解消 |
 | 3 | iOS PWA の通知権限取得 | OS 依存のため設計だけでは確定できない。既存設計（E-PUSH-002 による案内）を維持し、実機で受け入れ確認する（8-2）。 | 実機確認待ち |
 | 4 | 通知の二重送信 | Advisory Lock は接続プール下で不安定なため採用せず、`notify_job_lock` のリース方式（4-5）で多重実行を防ぐ。 | 解消 |
+| 5 | 期限の1時間前〜期限の間に一度も送信できなかったタスクの扱い | 基本設計 8 章の未確定事項。BAT-01 の抽出条件（残り1時間以内）により通知されない。許容するかは未決定。 | 未決（基本設計 8 章） |
+| 6 | 新規登録時のメール確認の要否 | 基本設計 8 章の未確定事項。要する場合は 1-1 の成功時遷移と SCR-01 に確認案内を追加する。 | 未決（基本設計 8 章） |
 
 **運用上の追加確認（無料プラン）**: 無料プランは一定期間アクセスがないと停止する場合がある。停止すると pg_cron による通知が止まるため、停止条件を公式で確認し、`cron.job_run_details` の失敗・未実行を定期的に確認する運用を基本設計 7 に追記すること。
 
