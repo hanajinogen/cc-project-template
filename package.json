@@ -1,0 +1,17 @@
+{
+  "name": "todo-app",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium",
+    "verify:migrations": "node supabase/verify/verify-migrations.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "1.66.1"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

@@ -20,7 +20,18 @@ __pycache__/
 # Node
 node_modules/
 frontend/dist/
+frontend/coverage/
 *.tsbuildinfo
+frontend/.env.local
+frontend/.env.*.local
+
+# Supabase CLI（ローカル環境の状態・一時ファイル）
+supabase/.temp/
+supabase/.branches/
+
+# Playwright（e2e の成果物）
+playwright-report/
+test-results/
 
 # テストの成果物
 tests/reports/
