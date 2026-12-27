@@ -1,6 +1,6 @@
 # 詳細設計書: 個人用TODO Webアプリ
 
-> ステータス: 改訂 v1.3（基本設計書 v1.3（承認済み）に合わせて更新。再承認待ち。実機確認は 8-2 で承認後に実施）
+> ステータス: 承認済み（改訂 v1.3。基本設計書 v1.3 に整合。8-1 の未決事項 #5・#6 は未決のまま残す。実機確認は 8-2 で実施）
 > 改訂履歴: v1.1 §8 の未確定事項を解消（Vault・リース・URL の登録手順）。v1.2 PWA を手書きの Service Worker に変更（vite-plugin-pwa 不採用）、Edge Function のモジュール追加（requestAuth・notifyLock）、テーブル権限の強化、単体テストの配置を追記。v1.3 基本設計 v1.3 に合わせて更新（購読の再登録、JST 固定、O-01 の既定値、iOS の対応条件、未確定事項の追加）。
 > 入力: `docs/specs/requirements-definition.md`（確定）、`docs/specs/basic-design.md`（承認済み）、`docs/specs/api/openapi.yaml`
 > 注: 本書の用語・画面ID（SCR-xx）・機能ID（F-xx / BAT-xx）は基本設計書に従う。
